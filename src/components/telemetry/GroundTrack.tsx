@@ -4,12 +4,31 @@ interface GroundTrackProps {
   state: SpacecraftState;
 }
 
+/** Obliquity of the ecliptic (J2000), radians. */
+const OBLIQUITY_RAD = 23.4392811 * (Math.PI / 180);
+
 /**
- * Convert ECI position to geographic lat/lon.
- * Uses Earth's rotation (GMST) for longitude.
+ * Convert Ecliptic-J2000 position (as delivered by JPL Horizons with
+ * default REF_PLANE) to geographic lat/lon using Earth's rotation (GMST)
+ * for longitude.
+ *
+ * Ecliptic → Equatorial ECI is a rotation R_x(+ε) around the vernal
+ * equinox direction (+X):
+ *   x_eq = x_ec
+ *   y_eq = y_ec·cos ε − z_ec·sin ε
+ *   z_eq = y_ec·sin ε + z_ec·cos ε
+ * Once in the equatorial frame, lat = asin(z/r) and lon = atan2(y,x) − GMST.
  */
 function eciToGeo(posKm: [number, number, number], date: Date): { lat: number; lon: number; alt: number } {
-  const [x, y, z] = posKm;
+  const [xEc, yEc, zEc] = posKm;
+
+  // Rotate ecliptic → equatorial ECI
+  const cosE = Math.cos(OBLIQUITY_RAD);
+  const sinE = Math.sin(OBLIQUITY_RAD);
+  const x = xEc;
+  const y = yEc * cosE - zEc * sinE;
+  const z = yEc * sinE + zEc * cosE;
+
   const r = Math.sqrt(x * x + y * y + z * z);
   const lat = Math.asin(z / r) * (180 / Math.PI);
 

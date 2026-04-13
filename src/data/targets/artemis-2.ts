@@ -19,7 +19,7 @@ async function fetchArtemis2State(): Promise<SpacecraftState> {
 export const artemis2: MissionTarget = {
   id: "artemis-2",
   label: "Artemis II — Orion",
-  active: true,
+  active: false,
 
   spacecraft: {
     name: "Orion (Integrity)",
@@ -69,28 +69,28 @@ export const artemis2: MissionTarget = {
       label: "Trans-Lunar Injection",
       timestamp: "2026-04-02T02:30:00Z",
       type: "burn",
-      completed: false,
+      completed: true,
     },
     {
       id: "lunar-flyby",
       label: "Lunar Flyby",
       timestamp: "2026-04-06T23:06:00Z",
       type: "flyby",
-      completed: false,
+      completed: true,
     },
     {
       id: "return-burn",
       label: "Return Powered Flyby",
       timestamp: "2026-04-07T00:00:00Z",
       type: "burn",
-      completed: false,
+      completed: true,
     },
     {
       id: "splashdown",
       label: "Splashdown",
       timestamp: "2026-04-11T00:17:00Z",
       type: "splashdown",
-      completed: false,
+      completed: true,
     },
   ],
 

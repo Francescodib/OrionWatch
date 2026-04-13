@@ -13,6 +13,16 @@ interface TelemetryStore {
   trajectory: TrajectoryData | null;
   trajectoryLoading: boolean;
   setState: (s: SpacecraftState, strategy?: CorsStrategy) => void;
+  /**
+   * Update only the current spacecraft state without appending to history.
+   * Used by the playback RAF loop to drive sidebar widgets — history is
+   * meant for the live-polling ring buffer, not for the interpolated
+   * playback view.  Mutating `history` here caused a 4Hz cascade of
+   * expensive effects (trajectory BufferGeometry rebuild, playback RAF
+   * restart, allPoints cache re-spread) which manifested as a visible
+   * rhythmic stutter on Earth rotation after the GMST-based rewrite.
+   */
+  setPlaybackState: (s: SpacecraftState) => void;
   setError: (e: string) => void;
   setLoading: (l: boolean) => void;
   setTrajectory: (t: TrajectoryData) => void;
@@ -45,6 +55,8 @@ export const useTelemetryStore = create<TelemetryStore>((set) => ({
         corsStrategy: strategy ?? prev.corsStrategy,
       };
     }),
+
+  setPlaybackState: (newState) => set({ state: newState, loading: false, error: null }),
 
   setError: (error) => set({ error, loading: false }),
   setLoading: (loading) => set({ loading }),

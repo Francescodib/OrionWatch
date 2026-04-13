@@ -5,6 +5,15 @@
  *   1 scene unit = 1 000 km
  *   Earth is at the origin.
  *
+ * **Frame:** source data is Ecliptic J2000 (JPL Horizons VECTORS default
+ * REF_PLANE).  We rotate −90° about X so that the ecliptic north pole
+ * (data +Z) maps to scene +Y (visual "up").  This puts the ecliptic
+ * plane flat in the scene's XZ plane — the Moon orbit and the ecliptic
+ * GridHelper line up naturally, and Earth's rotation axis can be
+ * obtained by tilting the Earth group by −ε (obliquity) around X.
+ *
+ * Axis mapping:   (data_x, data_y, data_z)  →  (data_x, data_z, −data_y)
+ *
  * When `compressed` is true, distances beyond Earth's radius are
  * scaled by a compression factor so that the Moon (384 400 km) sits
  * at roughly 60 scene units instead of 384.
@@ -22,9 +31,12 @@ const KM_PER_SCENE_UNIT = 1_000;
 const COMPRESSION_FACTOR = 0.25;
 
 /**
- * Convert ECI J2000 position (km) to Three.js scene coordinates.
+ * Convert Ecliptic J2000 position (km) to Three.js scene coordinates.
  *
- * @param positionKm  [x, y, z] in km, Earth-centred inertial frame
+ * Applies the ecliptic-to-scene axis rotation so that scene +Y is the
+ * ecliptic north pole. See module header for details.
+ *
+ * @param positionKm  [x, y, z] in km, Earth-centred Ecliptic J2000
  * @param compressed  Whether to apply radial compression for readability
  * @returns           [x, y, z] in scene units
  */
@@ -34,16 +46,21 @@ export function eciToScene(
 ): [number, number, number] {
   const [xKm, yKm, zKm] = positionKm;
 
+  // Axis remap: (data_x, data_y, data_z) → (data_x, data_z, -data_y)
+  const sxKm = xKm;
+  const syKm = zKm;
+  const szKm = -yKm;
+
   if (!compressed) {
     return [
-      xKm / KM_PER_SCENE_UNIT,
-      yKm / KM_PER_SCENE_UNIT,
-      zKm / KM_PER_SCENE_UNIT,
+      sxKm / KM_PER_SCENE_UNIT,
+      syKm / KM_PER_SCENE_UNIT,
+      szKm / KM_PER_SCENE_UNIT,
     ];
   }
 
-  // Radial distance from Earth centre
-  const r = Math.sqrt(xKm * xKm + yKm * yKm + zKm * zKm);
+  // Radial distance from Earth centre (rotation is orthonormal → same r)
+  const r = Math.sqrt(sxKm * sxKm + syKm * syKm + szKm * szKm);
 
   if (r < 1) {
     // Avoid division by zero for origin positions
@@ -65,8 +82,8 @@ export function eciToScene(
   // Preserve direction, apply new magnitude
   const scale = rScene / (r / KM_PER_SCENE_UNIT);
   return [
-    (xKm / KM_PER_SCENE_UNIT) * scale,
-    (yKm / KM_PER_SCENE_UNIT) * scale,
-    (zKm / KM_PER_SCENE_UNIT) * scale,
+    (sxKm / KM_PER_SCENE_UNIT) * scale,
+    (syKm / KM_PER_SCENE_UNIT) * scale,
+    (szKm / KM_PER_SCENE_UNIT) * scale,
   ];
 }

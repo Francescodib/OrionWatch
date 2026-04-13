@@ -106,7 +106,7 @@ function AcknowledgmentsModal({ onClose }: { onClose: () => void }) {
         {/* Footer */}
         <div className="px-5 py-3 border-t border-space-border/30 text-center">
           <span className="text-[9px] font-mono text-text-muted/50 uppercase tracking-wider">
-            OrionWatch v1.0 — MIT License
+            OrionWatch v1.1 — MIT License
           </span>
         </div>
       </div>
@@ -125,10 +125,13 @@ export function BottomBar() {
     if (!activeTarget?.telemetry) return "UNKNOWN";
 
     if (activeTarget.telemetry.source === "horizons") {
-      return `JPL HORIZONS ${activeTarget.telemetry.horizons?.commandId ?? ""}`;
+      const base = `JPL HORIZONS ${activeTarget.telemetry.horizons?.commandId ?? ""}`.trim();
+      return activeTarget.active ? base : `${base} · CACHED`;
     }
     if (activeTarget.id === "artemis-2") {
-      return "NASA AROW";
+      // After splashdown the live AROW feed is disabled — data is served
+      // from the pre-recorded trajectory JSON bundled with the app.
+      return activeTarget.active ? "NASA AROW" : "NASA AROW · CACHED DATA";
     }
     return activeTarget.telemetry.source.toUpperCase();
   };
@@ -153,7 +156,7 @@ export function BottomBar() {
               LINK: {corsStrategy.toUpperCase()}
             </span>
           )}
-          <span>ORIONWATCH v1.0</span>
+          <span>ORIONWATCH v1.1</span>
           <button
             onClick={toggleAck}
             className="flex items-center gap-1 text-cyan/70 hover:text-cyan transition-colors cursor-pointer border border-cyan/20 hover:border-cyan/50 rounded-sm px-1.5 py-0.5 hover:bg-cyan/5"

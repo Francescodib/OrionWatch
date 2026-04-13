@@ -22,6 +22,13 @@ export interface ThreeSceneProps {
   showMoon: boolean;
   compressed: boolean;
   cameraPosition?: [number, number, number];
+  /**
+   * When false, the trajectory line is only ever drawn from the cached
+   * `trajectory` prop. History-based rebuild is disabled — used for
+   * historical missions where incremental live samples would otherwise
+   * produce a sparse straight-line polygon.
+   */
+  allowHistoryFallback?: boolean;
 }
 
 /**
@@ -101,6 +108,7 @@ function ThreeScene({
   showMoon,
   compressed,
   cameraPosition,
+  allowHistoryFallback = true,
 }: ThreeSceneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneCoreRef = useRef<SceneCore | null>(null);
@@ -202,10 +210,12 @@ function ThreeScene({
   useEffect(() => {
     if (sceneCoreRef.current && trajectory) {
       sceneCoreRef.current.updateFullTrajectory(trajectory.past, trajectory.future);
-    } else if (sceneCoreRef.current && history.length >= 5) {
+    } else if (sceneCoreRef.current && allowHistoryFallback && history.length >= 5) {
+      // Only used by active targets without a cached trajectory (ISS, etc.).
+      // Historical missions skip this path to avoid the sparse-polygon glitch.
       sceneCoreRef.current.updateTrajectory(history);
     }
-  }, [trajectory, history]);
+  }, [trajectory, history, allowHistoryFallback]);
 
   // ---- Load real Moon trajectory from Horizons data ----
   useEffect(() => {
@@ -231,6 +241,11 @@ function ThreeScene({
   // ---- Playback RAF loop ----
   const playbackRafRef = useRef<number | null>(null);
   const lastPlaybackFrameRef = useRef<number>(0);
+
+  // Pre-allocated Date reused every frame to cut GC pressure.
+  // The playback loop creates ~180 short-lived objects/s; reducing that
+  // by 3-4 Date allocs/frame keeps V8's young-gen GC from firing as often.
+  const reusableDateRef = useRef(new Date());
 
   useEffect(() => {
     function playbackLoop(now: number) {
@@ -259,12 +274,22 @@ function ThreeScene({
           const interpolated = interpolateState(allPoints, t);
           if (interpolated) {
             core.updateSpacecraft(interpolated);
-            // Sidebar telemetry throttled to ~4Hz
+            // Sidebar telemetry throttled to ~4Hz.  IMPORTANT: use
+            // setPlaybackState, NOT setState — the latter also mutates
+            // the `history` array, which in turn triggers a cascade of
+            // expensive effects downstream (trajectory BufferGeometry
+            // rebuild, playback RAF teardown/restart, allPoints cache
+            // re-spread) four times per second.  See useTelemetryStore.
             if (isPlayback && playbackFrameCount.current % 15 === 0) {
-              useTelemetryStore.getState().setState(interpolated);
+              useTelemetryStore.getState().setPlaybackState(interpolated);
             }
           }
         }
+
+        // Reuse a single Date object for scene time updates to avoid
+        // allocating 3-4 Dates per frame (Moon, Earth, Sun).
+        const epoch = reusableDateRef.current;
+        epoch.setTime(t);
 
         // Moon: use real Horizons data if available, fallback to analytical
         const moonData = moonDataRef.current;
@@ -274,12 +299,18 @@ function ThreeScene({
             core.updateMoonPositionKm(moonPos);
           }
         } else if (isPlayback) {
-          core.updateMoonTime(new Date(t));
+          core.updateMoonTime(epoch);
+        }
+
+        // Earth: when in playback, rotate to the simulated epoch every frame
+        // so the planet visually tracks the scrubber/playback speed.
+        if (isPlayback) {
+          core.updateEarthTime(epoch);
         }
 
         // Sun: only during playback, every 30 frames
         if (isPlayback && playbackFrameCount.current % 30 === 0) {
-          core.updateSunTime(new Date(t));
+          core.updateSunTime(epoch);
         }
       }
 

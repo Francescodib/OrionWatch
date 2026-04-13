@@ -1,6 +1,29 @@
 import * as THREE from 'three';
 import { detectPerformanceTier, EARTH_SEGMENTS } from '../utils/lod';
 
+/** Obliquity of the ecliptic (J2000), radians. */
+const OBLIQUITY_RAD = 23.4392811 * (Math.PI / 180);
+
+/**
+ * Greenwich Mean Sidereal Time in radians for the given date.
+ * Meeus Astronomical Algorithms, Ch. 12 — accurate to a few arcseconds,
+ * which is more than enough for visual rotation of the Earth mesh in ECI.
+ */
+function gmstRadians(date: Date): number {
+  // Julian date (UT1 ~= UTC for our purposes)
+  const jd = date.getTime() / 86400000 + 2440587.5;
+  const T = (jd - 2451545.0) / 36525;
+  // GMST in seconds of a sidereal day
+  let gmstSec =
+    67310.54841 +
+    (876600 * 3600 + 8640184.812866) * T +
+    0.093104 * T * T -
+    6.2e-6 * T * T * T;
+  // Reduce to [0, 86400)
+  gmstSec = ((gmstSec % 86400) + 86400) % 86400;
+  return (gmstSec / 86400) * Math.PI * 2;
+}
+
 /**
  * Earth sphere with optional texture and a subtle atmospheric glow ring.
  */
@@ -29,6 +52,13 @@ export class EarthObject {
     this.mesh = new THREE.Mesh(this.geometry, this.material);
 
     this.group = new THREE.Group();
+    // Tilt the Earth's rotation axis by the obliquity of the ecliptic
+    // (≈23.44°) around the scene +X axis.  In our coordinate frame
+    // scene +Y is the ecliptic north pole, so this rotation tips the
+    // mesh's local Y (its rotation axis) toward the true north celestial
+    // pole.  The GMST-driven spin in updateRotation() is about mesh.y,
+    // i.e. about the tilted axis — matching Earth's real rotation.
+    this.group.rotation.x = -OBLIQUITY_RAD;
     this.group.add(this.mesh);
 
     this.createAtmosphereGlow();
@@ -98,18 +128,26 @@ export class EarthObject {
   }
 
   /**
-   * Called every frame to slowly rotate Earth around its axis.
+   * Per-frame update: keeps the atmosphere glow facing the camera.
+   * Rotation is driven separately by `updateRotation(date)` so that it
+   * follows either the wall clock (live missions) or the playback epoch
+   * (historical / scrubbed missions).
    */
   update(_camera?: THREE.Camera): void {
-    this.mesh.rotation.y += 0.0002;
-
-    // Keep glow facing the camera if a camera reference is provided
     if (_camera && this.glowMaterial) {
       (this.glowMaterial.uniforms['viewVector']!.value as THREE.Vector3).subVectors(
         _camera.position,
         this.group.position,
       );
     }
+  }
+
+  /**
+   * Set Earth's axial rotation so that the prime meridian aligns with the
+   * real Greenwich Mean Sidereal Time at the given epoch. ECI J2000 frame.
+   */
+  updateRotation(date: Date): void {
+    this.mesh.rotation.y = gmstRadians(date);
   }
 
   dispose(): void {

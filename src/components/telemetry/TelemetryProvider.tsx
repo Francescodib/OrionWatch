@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTargetStore } from "@/store/useTargetStore";
 import { useTelemetryStore } from "@/store/useTelemetryStore";
 import { useDashboardStore } from "@/store/useDashboardStore";
+import { usePlaybackStore } from "@/store/usePlaybackStore";
 import { fetchHorizonsState, fetchHorizonsTrajectory } from "@/data/adapters/horizons";
 import { fetchFullTrajectory } from "@/data/adapters/telemetry-history";
 import type { SpacecraftState } from "@/data/targets/types";
@@ -32,12 +33,24 @@ export function TelemetryProvider() {
     const telemetry = activeTarget.telemetry;
     const expectedTargetId = activeTarget.id;
 
-    // For historical missions (inactive with splashdown in the past), use a fixed reference date
-    const isHistorical = !activeTarget.active && activeTarget.spacecraft.splashdownDate &&
+    // Historical / completed missions never poll — they live entirely off the
+    // cached trajectory file. The store is seeded separately once the cache
+    // loads (see the trajectory useEffect below).
+    if (!activeTarget.active) {
+      return;
+    }
+
+    // For (future) inactive Horizons targets that still want a one-shot
+    // reference date, we keep the historicalRef knob available.
+    const isLegacyHistorical =
+      !activeTarget.active && activeTarget.spacecraft.splashdownDate &&
       new Date(activeTarget.spacecraft.splashdownDate).getTime() < Date.now();
-    const historicalRef = isHistorical && activeTarget.spacecraft.splashdownDate
-      ? new Date(new Date(activeTarget.spacecraft.splashdownDate).getTime() - 3600_000) // 1hr before splashdown
-      : undefined;
+    const historicalRef =
+      isLegacyHistorical && activeTarget.spacecraft.splashdownDate
+        ? new Date(
+            new Date(activeTarget.spacecraft.splashdownDate).getTime() - 3600_000,
+          )
+        : undefined;
 
     async function poll() {
       controllerRef.current = new AbortController();
@@ -101,8 +114,8 @@ export function TelemetryProvider() {
         }
       }
 
-      // Historical missions: stop after first success (data won't change)
-      if (isHistorical && failCountRef.current === 0) return;
+      // Legacy Horizons one-shot: stop after first success (data won't change)
+      if (isLegacyHistorical && failCountRef.current === 0) return;
 
       const interval = telemetry.source === "simulated"
         ? 5_000
@@ -123,11 +136,12 @@ export function TelemetryProvider() {
 
   // ---- Full trajectory fetch (once per target) ----
   // Priority: 1) Local trajectory-full.json (complete mission, no CORS)
-  //           2) JPL Horizons (needs CORS proxy, may fail)
+  //           2) JPL Horizons (needs CORS proxy, may fail) — active missions only
   //           3) Simulated (offline demo)
   useEffect(() => {
     const telemetry = activeTarget.telemetry;
     const { launchDate, splashdownDate } = activeTarget.spacecraft;
+    const isHistorical = !activeTarget.active;
 
     if (splashdownDate) {
       setTrajectoryLoading(true);
@@ -140,14 +154,43 @@ export function TelemetryProvider() {
           if (signal.aborted || targetIdRef.current !== activeTarget.id) return;
 
           if (allStates.length >= 10) {
-            const now = new Date();
-            const past = allStates.filter((s) => s.timestamp.getTime() <= now.getTime());
-            const future = allStates.filter((s) => s.timestamp.getTime() > now.getTime());
-            setTrajectory({ past, future });
+            if (isHistorical) {
+              // Historical mission: everything is "past", future is empty.
+              // Also seed the telemetry store with the last cached record
+              // (so sidebar widgets have something to show before playback
+              // produces its first interpolated sample) and lock the
+              // playback bounds to the actual data range.
+              const first = allStates[0]!;
+              const last = allStates[allStates.length - 1]!;
+              setTrajectory({ past: allStates, future: [] });
+              setState(last);
+              // Surface a nominal connection status in the TopBar — the
+              // data came from our own static file, no remote calls made.
+              setCorsStrategy("direct");
+              usePlaybackStore
+                .getState()
+                .setMissionBounds(
+                  first.timestamp.getTime(),
+                  last.timestamp.getTime(),
+                  true,
+                );
+            } else {
+              const now = new Date();
+              const past = allStates.filter((s) => s.timestamp.getTime() <= now.getTime());
+              const future = allStates.filter((s) => s.timestamp.getTime() > now.getTime());
+              setTrajectory({ past, future });
+            }
             return;
           }
 
-          // Local file missing/empty — fall back to Horizons
+          // Local file missing/empty.
+          // For historical missions we do NOT fall back to Horizons:
+          // better to show no trajectory than a sparse broken polygon.
+          if (isHistorical) {
+            setTrajectoryLoading(false);
+            return;
+          }
+
           if (!telemetry.horizons) return;
           return fetchHorizonsTrajectory(
             telemetry.horizons.commandId,

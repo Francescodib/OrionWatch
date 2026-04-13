@@ -2,9 +2,9 @@
 
 **[Live Demo → www.francescodibiase.com/orionwatch](https://www.francescodibiase.com/orionwatch/)**
 
-Real-time space mission dashboard built around **Artemis II**, the first crewed Lunar flyby since Apollo. Tracks spacecraft position, velocity, space weather, and Deep Space Network antenna status — live, directly from public NASA APIs. Pure frontend SPA, no backend, no auth, no secrets.
+Space mission dashboard built around **Artemis II**, the first crewed Lunar flyby since Apollo (April 1–11, 2026). Replays the full 10-day mission with interactive timeline scrubbing, 3D trajectory visualization, and archived telemetry data. Also displays live space weather, Deep Space Network status, and NASA media feeds. Pure frontend SPA, no backend, no auth, no secrets.
 
-![OrionWatch Dashboard](https://img.shields.io/badge/status-live-brightgreen) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![React](https://img.shields.io/badge/React-19-61dafb) ![Three.js](https://img.shields.io/badge/Three.js-0.172-black)
+![OrionWatch Dashboard](https://img.shields.io/badge/mission-completed-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![React](https://img.shields.io/badge/React-19-61dafb) ![Three.js](https://img.shields.io/badge/Three.js-0.172-black)
 
 ## Screenshots
 
@@ -23,8 +23,9 @@ Real-time space mission dashboard built around **Artemis II**, the first crewed 
 ## Features
 
 ### Mission Tracking
-- **Primary target**: Artemis II — live crewed Lunar flyby (April 2026)
-- **Real-time telemetry** from NASA AROW + JPL Horizons: position, velocity, distance from Earth/Moon
+- **Primary target**: Artemis II — crewed Lunar flyby (April 1–11, 2026, mission completed)
+- **Historical playback**: full mission replay at configurable speed (100x–5000x) with timeline scrubbing
+- **Archived telemetry** from NASA AROW + JPL Horizons: position, velocity, distance from Earth/Moon
 - **Derived metrics**: Mach number, signal delay, G-force, cumulative path distance, mission progress %
 - **Orbital elements**: semi-major axis, eccentricity, inclination, period, periapsis/apoapsis
 - **Ground track**: sub-spacecraft latitude/longitude with region identification
@@ -116,9 +117,15 @@ The 3D scene (`SceneCore`) runs its own animation loop for real-time rendering. 
 
 Shared hosting doesn't send CORS headers for static assets. Three.js `TextureLoader` sets `crossOrigin="anonymous"` by default, which triggers a CORS preflight that fails. The fix bypasses TextureLoader entirely: textures load via a raw `new Image()` element (no crossOrigin attribute), then wrap as `new THREE.Texture(img)`. The browser loads the image as a simple same-origin request.
 
-### Performance: Pre-allocated Objects & Throttled Updates
+### Performance: Stutter-Free Playback Loop
 
-The playback loop runs at 60fps but only writes to Zustand telemetry store at ~4Hz (every 15th frame) and updates Sun position every 30th frame. Trajectory point arrays are cached in refs to avoid re-spreading every frame. Three.js geometries use pre-allocated `BufferGeometry` with direct position updates instead of creating new objects. This keeps heap allocation flat over long playback sessions.
+The playback loop runs at 60fps but only writes to Zustand telemetry store at ~4Hz (every 15th frame) and updates Sun position every 30th frame. Trajectory point arrays are cached in refs to avoid re-spreading every frame. Three.js geometries use pre-allocated `BufferGeometry` with direct position updates instead of creating new objects.
+
+Key optimizations for historical playback mode:
+- **Imperative DOM updates**: MissionTimer and PlaybackTimeline bypass React's render cycle entirely, writing directly to DOM refs. This eliminates periodic React commit bursts that caused visible 1-second stutter.
+- **Reusable Date objects**: the playback RAF loop reuses a single `Date` instance for Moon/Earth/Sun time updates, reducing V8 young-gen GC pressure from ~180 short-lived objects/s.
+- **Manual time formatting**: replaced `toLocaleString` (expensive at 60 calls/s) with manual UTC string building for the timeline display.
+- **Selective Zustand subscriptions**: scene container uses individual store selectors instead of whole-store destructure, preventing unnecessary React re-renders during playback.
 
 ### Responsive Bloomberg Layout
 
@@ -128,7 +135,7 @@ Desktop (xl+) uses a 3-column layout inspired by Bloomberg Terminal: dense telem
 
 | Source | API | Update Rate |
 |---|---|---|
-| Spacecraft state vectors | JPL Horizons | 60s |
+| Spacecraft state vectors | JPL Horizons (cached) | Static (mission data archived) |
 | Solar wind / Kp index | NOAA SWPC | 60s |
 | Solar flares | NOAA GOES | 60s |
 | Aurora forecast | NOAA OVATION | 120s |
@@ -227,7 +234,7 @@ Earth and Moon textures courtesy of [NASA Visible Earth](https://visibleearth.na
 
 ## Roadmap
 
-The target configuration system supports multiple missions through a single `MissionTarget` schema — switching targets requires no code changes, only a config entry. The following are planned as future targets once Artemis II concludes:
+The target configuration system supports multiple missions through a single `MissionTarget` schema — switching targets requires no code changes, only a config entry. With Artemis II now completed and archived, the following are planned as future targets:
 
 | Target | Source | Notes |
 |---|---|---|

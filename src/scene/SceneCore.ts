@@ -9,8 +9,12 @@ import { PredictedTrajectoryLine } from './objects/PredictedTrajectory';
 import { DistanceRings } from './objects/DistanceRings';
 
 /**
- * Compute the approximate Sun direction in ECI coordinates for a given date.
- * Uses a simplified solar position model based on ecliptic longitude from J2000.
+ * Compute the approximate Sun direction in **scene** coordinates for a
+ * given date.  The Sun lies in the ecliptic plane by definition, so in
+ * ecliptic J2000 its direction is (cos λ, sin λ, 0).  We then apply the
+ * same ecliptic→scene axis remap used by `eciToScene`
+ *   (data_x, data_y, data_z) → (data_x, data_z, −data_y)
+ * which collapses to (cos λ, 0, −sin λ) for a unit vector in the plane.
  */
 function getSunDirectionECI(date: Date): THREE.Vector3 {
   const J2000 = new Date("2000-01-01T12:00:00Z").getTime();
@@ -19,16 +23,13 @@ function getSunDirectionECI(date: Date): THREE.Vector3 {
   const L = (280.460 + 0.9856474 * daysSinceJ2000) % 360;
   // Mean anomaly (degrees)
   const g = ((357.528 + 0.9856003 * daysSinceJ2000) % 360) * Math.PI / 180;
-  // Ecliptic longitude (degrees)
+  // Ecliptic longitude (radians)
   const lambda = (L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * Math.PI / 180;
-  // Obliquity of ecliptic
-  const epsilon = 23.439 * Math.PI / 180;
 
-  // Convert to ECI direction (unit vector, distance doesn't matter for lighting)
   return new THREE.Vector3(
     Math.cos(lambda),
-    Math.sin(lambda) * Math.cos(epsilon),
-    Math.sin(lambda) * Math.sin(epsilon),
+    0,
+    -Math.sin(lambda),
   );
 }
 
@@ -350,6 +351,14 @@ export class SceneCore {
     }
   }
 
+  /**
+   * Update Earth's axial rotation for an arbitrary date (used by playback
+   * loop so the planet stays aligned to the simulated epoch, not wall clock).
+   */
+  updateEarthTime(date: Date): void {
+    this.earth.updateRotation(date);
+  }
+
   /** Set the orbital plane for distance rings from two Moon positions. */
   setDistanceRingsPlane(pos1Km: [number, number, number], pos2Km: [number, number, number]): void {
     this.distanceRings.setOrbitalPlaneFromMoonPositions(pos1Km, pos2Km);
@@ -468,17 +477,23 @@ export class SceneCore {
     this.controls.update();
     this.frameCount++;
 
-    // Scene objects
+    // Scene objects (glow-only; rotation is driven by updateEarthTime)
     this.earth.update(this.camera);
     this.spacecraft.update(this.camera);
 
-    if (this.moon && this.frameCount % 60 === 0 && !this.externalTimeControl) {
-      this.moon.updatePosition(new Date(), this.compressed);
-    }
+    if (!this.externalTimeControl) {
+      // Live mode: keep Earth/Moon/Sun aligned to the wall clock.
+      // Earth rotation updated every frame (cheap, keeps motion smooth).
+      this.earth.updateRotation(new Date());
 
-    // Update sun direction every 600 frames (barely changes)
-    if (this.frameCount % 600 === 0 && !this.externalTimeControl) {
-      this.updateSunTime(new Date());
+      if (this.moon && this.frameCount % 60 === 0) {
+        this.moon.updatePosition(new Date(), this.compressed);
+      }
+
+      // Update sun direction every 600 frames (barely changes)
+      if (this.frameCount % 600 === 0) {
+        this.updateSunTime(new Date());
+      }
     }
 
     // Starfield twinkle

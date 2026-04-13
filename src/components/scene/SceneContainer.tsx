@@ -7,7 +7,14 @@ import { ThreeScene } from "@/components/lazy";
 
 export function SceneContainer() {
   const { activeTarget } = useTargetStore();
-  const { state, history, trajectory } = useTelemetryStore();
+  // Individual selectors: SceneContainer only re-renders when the selected
+  // slice actually changes by reference.  `state` changes at ~4Hz from
+  // setPlaybackState, but `history` and `trajectory` are stable during
+  // playback — using the whole-store destructure would force a re-render
+  // (and a re-render of ThreeScene) 4x/s for no benefit.
+  const state = useTelemetryStore((s) => s.state);
+  const history = useTelemetryStore((s) => s.history);
+  const trajectory = useTelemetryStore((s) => s.trajectory);
 
   return (
     <Panel title="3D View" icon={<Globe size={14} />} status={state ? "nominal" : "idle"} flush className="h-full">
@@ -28,6 +35,7 @@ export function SceneContainer() {
             showMoon={activeTarget.scene.showMoon}
             compressed={activeTarget.scene.compressedScale}
             cameraPosition={activeTarget.scene.cameraInitialPosition}
+            allowHistoryFallback={activeTarget.active}
           />
         </div>
       </Suspense>
