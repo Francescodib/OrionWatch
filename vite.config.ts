@@ -15,8 +15,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
+          // recharts is left to automatic splitting on purpose: a manual chunk
+          // for it also captures React, pulling it all into the initial load.
           three: ["three"],
-          recharts: ["recharts"],
         },
       },
     },

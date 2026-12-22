@@ -61,8 +61,6 @@ export class SceneCore {
   private starfield: THREE.Points;
   private starfieldGeometry: THREE.BufferGeometry;
   private starfieldMaterial: THREE.PointsMaterial;
-  private starBaseSizes: Float32Array;
-  private starTwinklePhases: Float32Array;
 
   // ---- Sun indicator ----
   private sunSprite: THREE.Sprite;
@@ -77,10 +75,20 @@ export class SceneCore {
   private _sunDir = new THREE.Vector3();
   private _sunEndpoint = new THREE.Vector3();
 
+  // ---- Pre-allocated per-frame temporaries ----
+  private _cameraOffset = new THREE.Vector3();
+  private _projected = new THREE.Vector3();
+
   // ---- Lifecycle ----
   private animationFrameId: number | null = null;
   private resizeObserver: ResizeObserver;
+  private visibilityObserver: IntersectionObserver;
+  /** False while scrolled out of view (mobile): rendering is skipped. */
+  private onScreen = true;
   private container: HTMLDivElement;
+  /** Cached canvas size — reading it from the DOM every frame forces layout. */
+  private width: number;
+  private height: number;
   private compressed = true;
   private disposed = false;
   private frameCallbacks: (() => void)[] = [];
@@ -89,6 +97,8 @@ export class SceneCore {
   constructor(container: HTMLDivElement) {
     this.container = container;
     const { clientWidth: w, clientHeight: h } = container;
+    this.width = w;
+    this.height = h;
 
     // ---- Renderer ----
     this.renderer = new THREE.WebGLRenderer({
@@ -125,11 +135,9 @@ export class SceneCore {
     this.ambientLight = new THREE.AmbientLight(0x222244, 0.5);
     this.scene.add(this.ambientLight);
 
-    // ---- Starfield with twinkle ----
+    // ---- Starfield ----
     const starCount = 500;
     const starPositions = new Float32Array(starCount * 3);
-    this.starBaseSizes = new Float32Array(starCount);
-    this.starTwinklePhases = new Float32Array(starCount);
 
     for (let i = 0; i < starCount; i++) {
       const theta = Math.random() * Math.PI * 2;
@@ -138,15 +146,10 @@ export class SceneCore {
       starPositions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
       starPositions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
       starPositions[i * 3 + 2] = radius * Math.cos(phi);
-      this.starBaseSizes[i] = 0.5 + Math.random() * 0.7;
-      this.starTwinklePhases[i] = Math.random() * Math.PI * 2;
     }
 
     this.starfieldGeometry = new THREE.BufferGeometry();
     this.starfieldGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-    const sizesAttr = new THREE.BufferAttribute(new Float32Array(this.starBaseSizes), 1);
-    sizesAttr.setUsage(THREE.DynamicDrawUsage);
-    this.starfieldGeometry.setAttribute('size', sizesAttr);
 
     this.starfieldMaterial = new THREE.PointsMaterial({
       color: 0xffffff,
@@ -230,6 +233,11 @@ export class SceneCore {
     // ---- Resize handling ----
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
+
+    this.visibilityObserver = new IntersectionObserver((records) => {
+      this.onScreen = records.at(-1)!.isIntersecting;
+    });
+    this.visibilityObserver.observe(container);
 
     // ---- Start render loop ----
     this.animate();
@@ -389,12 +397,10 @@ export class SceneCore {
 
   /** Project a world position to screen coordinates (px from top-left). */
   projectToScreen(worldX: number, worldY: number, worldZ: number): { x: number; y: number; visible: boolean } {
-    const vec = new THREE.Vector3(worldX, worldY, worldZ);
-    vec.project(this.camera);
-    const { clientWidth: w, clientHeight: h } = this.container;
+    const vec = this._projected.set(worldX, worldY, worldZ).project(this.camera);
     return {
-      x: (vec.x * 0.5 + 0.5) * w,
-      y: (-vec.y * 0.5 + 0.5) * h,
+      x: (vec.x * 0.5 + 0.5) * this.width,
+      y: (-vec.y * 0.5 + 0.5) * this.height,
       visible: vec.z < 1 && vec.z > -1,
     };
   }
@@ -422,6 +428,7 @@ export class SceneCore {
     }
 
     this.resizeObserver.disconnect();
+    this.visibilityObserver.disconnect();
     this.controls.dispose();
 
     this.earth.dispose();
@@ -465,11 +472,12 @@ export class SceneCore {
   private animate = (): void => {
     if (this.disposed) return;
     this.animationFrameId = requestAnimationFrame(this.animate);
+    if (!this.onScreen) return;
 
     // Tracking: keep orbit center on spacecraft
     if (this.tracking) {
       const craftPos = this.spacecraft.group.position;
-      const offset = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
+      const offset = this._cameraOffset.subVectors(this.camera.position, this.controls.target);
       this.controls.target.copy(craftPos);
       this.camera.position.copy(craftPos).add(offset);
     }
@@ -496,15 +504,6 @@ export class SceneCore {
       }
     }
 
-    // Starfield twinkle
-    const time = performance.now() * 0.001;
-    const sizeAttr = this.starfieldGeometry.getAttribute('size') as THREE.BufferAttribute;
-    const sizes = sizeAttr.array as Float32Array;
-    for (let i = 0; i < this.starBaseSizes.length; i++) {
-      sizes[i] = this.starBaseSizes[i]! * (0.7 + 0.3 * Math.sin(time + this.starTwinklePhases[i]!));
-    }
-    sizeAttr.needsUpdate = true;
-
     // Frame callbacks (for overlay labels)
     for (const cb of this.frameCallbacks) cb();
 
@@ -515,6 +514,8 @@ export class SceneCore {
     if (this.disposed) return;
     const { clientWidth: w, clientHeight: h } = this.container;
     if (w === 0 || h === 0) return;
+    this.width = w;
+    this.height = h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);

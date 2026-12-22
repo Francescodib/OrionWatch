@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTargetStore } from "@/store/useTargetStore";
 import { useDashboardStore } from "@/store/useDashboardStore";
+import { useLayoutMode } from "./useLayoutMode";
 import { useTelemetryStore } from "@/store/useTelemetryStore";
 import { TelemetryContainer } from "@/components/telemetry/TelemetryContainer";
 import { OrbitalElements } from "@/components/telemetry/OrbitalElements";
@@ -22,11 +23,32 @@ import { AccordionSection } from "@/components/ui/AccordionSection";
 import { Panel } from "@/components/ui/Panel";
 import { Sun, Radio, LineChart, Newspaper, Flag, Activity, Radar, Orbit, MapPin, Gauge, Users } from "lucide-react";
 
+/** Extra sidebar panels, inlined on mobile. Isolated: re-renders at ~4Hz. */
+function MobileTelemetryExtras() {
+  const state = useTelemetryStore((s) => s.state);
+  if (!state) return null;
+
+  return (
+    <div className="space-y-2 mt-2">
+      <Panel title="Orbital" icon={<Orbit size={12} />} status="nominal" compact>
+        <OrbitalElements state={state} />
+      </Panel>
+      <Panel title="Position" icon={<MapPin size={12} />} status="nominal" compact>
+        <GroundTrack state={state} />
+      </Panel>
+      <Panel title="Speed" icon={<Gauge size={12} />} status="nominal" compact>
+        <SpeedComparison speedKmS={state.speedKmS} />
+      </Panel>
+    </div>
+  );
+}
+
 export function PanelGrid() {
+  // Only the active layout is mounted: hiding the others with CSS would keep
+  // their panels polling and rendering.
+  const mode = useLayoutMode();
   const { activeTarget } = useTargetStore();
   const { activeMainTab, setActiveMainTab } = useDashboardStore();
-
-  const telemetryState = useTelemetryStore((s) => s.state);
 
   const imageQuery = activeTarget.imageQuery ?? "";
   const blogRssUrl = activeTarget.blogRssUrl ?? "";
@@ -91,7 +113,7 @@ export function PanelGrid() {
         )}
 
         {/* ── Mobile: Accordion sections (< sm) ────────────── */}
-        <div className="sm:hidden">
+        {mode === "mobile" && <div>
           {/* Crew */}
           {hasCrew && (
             <AccordionSection
@@ -116,20 +138,7 @@ export function PanelGrid() {
             badge="LIVE"
           >
             <TelemetryContainer />
-            {/* Extra sidebar panels inline */}
-            {telemetryState && (
-              <div className="space-y-2 mt-2">
-                <Panel title="Orbital" icon={<Orbit size={12} />} status="nominal" compact>
-                  <OrbitalElements state={telemetryState} />
-                </Panel>
-                <Panel title="Position" icon={<MapPin size={12} />} status="nominal" compact>
-                  <GroundTrack state={telemetryState} />
-                </Panel>
-                <Panel title="Speed" icon={<Gauge size={12} />} status="nominal" compact>
-                  <SpeedComparison speedKmS={telemetryState.speedKmS} />
-                </Panel>
-              </div>
-            )}
+            <MobileTelemetryExtras />
           </AccordionSection>
 
           {/* Mission Profile */}
@@ -180,10 +189,10 @@ export function PanelGrid() {
               </div>
             </AccordionSection>
           )}
-        </div>
+        </div>}
 
         {/* ── Tablet/Desktop: Tabbed content (sm – xl) ──────── */}
-        <div className="hidden sm:block xl:hidden shrink-0 border-t border-space-border/30">
+        {mode === "tablet" && <div className="shrink-0 border-t border-space-border/30">
           <TabBar
             tabs={tabs}
             activeTab={activeMainTab}
@@ -204,17 +213,17 @@ export function PanelGrid() {
               </div>
             )}
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* ── Column 2: Right panel (xl+ only) — operational data ── */}
-      <div className="hidden xl:block border-l border-space-border/30 overflow-y-auto p-2 bg-space-surface/20">
+      {mode === "desktop" && <div className="border-l border-space-border/30 overflow-y-auto p-2 bg-space-surface/20">
         <div className="space-y-2">
           <DistanceContainer />
           <SpaceWeatherPanel enabled={weatherEnabled} />
           <DsnPanel />
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

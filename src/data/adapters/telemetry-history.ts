@@ -12,6 +12,7 @@
  */
 
 import type { SpacecraftState } from "../targets/types";
+import { fetchMoonTrajectory, interpolateMoonPosition } from "./moon-trajectory";
 
 interface CompactRecord {
   t: number;
@@ -36,16 +37,32 @@ function recordsToStates(records: CompactRecord[]): SpacecraftState[] {
 /**
  * Load the full mission trajectory (past + future).
  * This is the primary data source for 3D trajectory and Mission Profile.
+ *
+ * The recorded Moon distance (`dm`) was computed against a rough circular
+ * orbit and is off by up to hundreds of thousands of km, so it is replaced
+ * using the real Horizons Moon positions. It remains only as a fallback when
+ * those are unavailable.
  */
 export async function fetchFullTrajectory(
   signal?: AbortSignal,
 ): Promise<SpacecraftState[]> {
   const base = import.meta.env.BASE_URL || "/";
-  const url = `${base}data/trajectory-full.json?_=${Math.floor(Date.now() / 3600000)}`;
-  const resp = await fetch(url, { signal });
+  const url = `${base}data/trajectory-full.json`;
+  const [resp, moon] = await Promise.all([
+    fetch(url, { signal, cache: "no-cache" }),
+    fetchMoonTrajectory(signal).catch(() => []),
+  ]);
   if (!resp.ok) return [];
   const records = (await resp.json()) as CompactRecord[];
-  return recordsToStates(records);
+  return recordsToStates(records).map((state) => {
+    const moonKm = interpolateMoonPosition(moon, state.timestamp.getTime());
+    if (!moonKm) return state;
+    const [x, y, z] = state.positionKm;
+    return {
+      ...state,
+      distanceFromMoonKm: Math.hypot(x - moonKm[0], y - moonKm[1], z - moonKm[2]),
+    };
+  });
 }
 
 /**

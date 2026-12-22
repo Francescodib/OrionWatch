@@ -31,18 +31,27 @@ interface NoaaFlareRecord {
   max_class: string;
 }
 
+/** NOAA reports "Unk" for times that are not known yet. */
+function parseTime(value: string | null): Date | null {
+  return value && value !== "Unk" ? new Date(value) : null;
+}
+
 export async function fetchSolarFlares(
   signal?: AbortSignal,
 ): Promise<SolarFlare[]> {
   const { response } = await fetchWithCorsFallback(FLARE_URL, signal);
   const records = (await response.json()) as NoaaFlareRecord[];
 
-  return records.map((r) => ({
-    beginTime: new Date(r.begin_time),
-    maxTime: new Date(r.max_time),
-    endTime: r.end_time ? new Date(r.end_time) : null,
-    currentClass: r.current_class,
-    maxClass: r.max_class,
-    isActive: !r.end_time,
-  }));
+  return records.map((r) => {
+    const beginTime = new Date(r.begin_time);
+    const endTime = parseTime(r.end_time);
+    return {
+      beginTime,
+      maxTime: parseTime(r.max_time) ?? beginTime,
+      endTime,
+      currentClass: r.current_class,
+      maxClass: r.max_class,
+      isActive: !endTime,
+    };
+  });
 }

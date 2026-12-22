@@ -18,6 +18,12 @@ const RING_DEFS: RingDef[] = [
   { distanceKm: 400_171,  color: 0xff6b35, opacity: 0.35, dashSize: 3,   gapSize: 1,   label: "Apollo 13 record" },
 ];
 
+/** Overlay label text, in the same order as `DistanceRings.labels`. */
+export const RING_LABELS = RING_DEFS.map((def) => ({
+  text: def.label,
+  color: def.color === 0xff6b35 ? "#ff6b35" : "#667788",
+}));
+
 const SEGMENTS = 128;
 
 export class DistanceRings {
@@ -33,7 +39,7 @@ export class DistanceRings {
   private planeAxisY = new THREE.Vector3(0, 0, 1);
 
   /** Label data for overlay (populated after buildRings) */
-  labels: { x: number; y: number; z: number; text: string; color: string }[] = [];
+  labels: { x: number; y: number; z: number }[] = [];
 
   constructor() {
     this.group = new THREE.Group();
@@ -101,8 +107,7 @@ export class DistanceRings {
       const lyKm = def.distanceKm * this.planeAxisX.y;
       const lzKm = def.distanceKm * this.planeAxisX.z;
       const [lx, ly, lz] = eciToScene([lxKm, lyKm, lzKm], compressed);
-      const colorHex = def.color === 0xff6b35 ? "#ff6b35" : "#667788";
-      this.labels.push({ x: lx, y: ly + 0.8, z: lz, text: def.label, color: colorHex });
+      this.labels.push({ x: lx, y: ly + 0.8, z: lz });
     }
   }
 

@@ -59,5 +59,5 @@ export function useSimulated(telemetry: TelemetryConfig | null) {
 
   const enabled = telemetry?.source === "simulated" && !!telemetry.simulated;
 
-  return usePolling(fetchFn, 5_000, enabled);
+  return usePolling("simulated", fetchFn, 5_000, enabled);
 }

@@ -16,12 +16,14 @@ async function fetchWithTimeout(
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   // If parent signal aborts, forward it
-  signal?.addEventListener("abort", () => controller.abort(), { once: true });
+  const forwardAbort = () => controller.abort();
+  signal?.addEventListener("abort", forwardAbort, { once: true });
 
   try {
     return await fetch(url, { signal: controller.signal });
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener("abort", forwardAbort);
   }
 }
 
@@ -36,7 +38,8 @@ export async function fetchWithCorsFallback(
       return { response, strategy: "direct" };
     }
   } catch {
-    // CORS or network error — try next tier
+    // CORS or network error — try next tier (unless the caller went away)
+    signal?.throwIfAborted();
   }
 
   // Tier 2: Cloudflare Worker proxy (if configured)
@@ -47,6 +50,7 @@ export async function fetchWithCorsFallback(
       if (response.ok) return { response, strategy: "proxy" };
     } catch {
       // proxy failed — try next tier
+      signal?.throwIfAborted();
     }
   }
 
@@ -64,6 +68,7 @@ export async function fetchWithCorsFallback(
       }
     } catch {
       // try next proxy
+      signal?.throwIfAborted();
     }
   }
 

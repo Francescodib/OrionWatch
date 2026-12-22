@@ -37,7 +37,7 @@ Space mission dashboard built around **Artemis II**, the first crewed Lunar flyb
 - Moon orbital path visualization
 - Distance reference rings (60k, 150k, 280k, 384k km + Apollo 13 record at 400,171 km)
 - Sun direction indicator and ecliptic reference grid
-- Starfield with twinkle animation
+- Starfield background
 - Spacecraft oriented along velocity vector
 - Zoom/pan/orbit controls with "Locate Craft" button
 
@@ -136,10 +136,10 @@ Desktop (xl+) uses a 3-column layout inspired by Bloomberg Terminal: dense telem
 | Source | API | Update Rate |
 |---|---|---|
 | Spacecraft state vectors | JPL Horizons (cached) | Static (mission data archived) |
-| Solar wind / Kp index | NOAA SWPC | 60s |
-| Solar flares | NOAA GOES | 60s |
-| Aurora forecast | NOAA OVATION | 120s |
-| DSN antenna status | NASA DSN Now | 10s |
+| Solar wind / Kp index | NOAA SWPC | 5 min |
+| Solar flares | NOAA GOES | 5 min |
+| Aurora forecast | NOAA OVATION | 10 min |
+| DSN antenna status | NASA DSN Now | 30s |
 | ISS position | Celestrak TLE + SGP4 | 10s |
 | Mission images | NASA Images API | 300s |
 | Near Earth Objects | NASA NEO API | 600s |

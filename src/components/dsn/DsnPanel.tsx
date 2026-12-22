@@ -84,7 +84,7 @@ function StationBlock({ station }: { station: DsnStation }) {
         </span>
       </div>
       {station.dishes.length > 0 ? (
-        station.dishes
+        [...station.dishes]
           .sort((a, b) => (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0))
           .map((dish) => <DishIndicator key={dish.name} dish={dish} />)
       ) : (

@@ -2,18 +2,14 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import type { SpacecraftState } from '@/data/targets/types';
 import type { TrajectoryData } from '@/data/adapters/horizons';
 import { SceneCore } from './SceneCore';
+import { RING_LABELS } from './objects/DistanceRings';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useTelemetryStore } from '@/store/useTelemetryStore';
 import { fetchMoonTrajectory, interpolateMoonPosition } from '@/data/adapters/moon-trajectory';
 import { ZoomIn, ZoomOut, RotateCcw, Locate, Crosshair } from 'lucide-react';
 
-interface SceneLabel {
-  x: number;
-  y: number;
-  text: string;
-  color: string;
-  visible: boolean;
-}
+/** Overlay labels: Earth first, then one per distance ring. */
+const SCENE_LABELS = [{ text: "EARTH", color: "#556677" }, ...RING_LABELS];
 
 export interface ThreeSceneProps {
   spacecraftState: SpacecraftState | null;
@@ -112,7 +108,7 @@ function ThreeScene({
 }: ThreeSceneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneCoreRef = useRef<SceneCore | null>(null);
-  const [labels, setLabels] = useState<SceneLabel[]>([]);
+  const labelRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const playbackFrameCount = useRef(0);
   const allPointsCacheRef = useRef<SpacecraftState[]>([]);
   const moonDataRef = useRef<{ t: number; p: [number, number, number] }[]>([]);
@@ -132,30 +128,23 @@ function ThreeScene({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- Overlay labels (updated each frame via callback) ----
+  // ---- Overlay labels ----
+  // Positioned straight on the DOM each frame, bypassing React rendering.
   useEffect(() => {
     const core = sceneCoreRef.current;
     if (!core) return;
 
-    let frameCount = 0;
+    const placeLabel = (index: number, x: number, y: number, z: number) => {
+      const el = labelRefs.current[index];
+      if (!el) return;
+      const proj = core.projectToScreen(x, y, z);
+      el.style.visibility = proj.visible ? "visible" : "hidden";
+      el.style.transform = `translate(${proj.x.toFixed(1)}px, ${proj.y.toFixed(1)}px) translate(-50%, -100%)`;
+    };
+
     const updateLabels = () => {
-      // Update every 3 frames to reduce React renders
-      if (++frameCount % 3 !== 0) return;
-
-      const ringLabels = core.getDistanceRingLabels();
-      const newLabels: SceneLabel[] = [];
-
-      // Earth label
-      const earth = core.projectToScreen(0, 8, 0);
-      newLabels.push({ ...earth, text: "EARTH", color: "#556677" });
-
-      // Ring labels
-      for (const rl of ringLabels) {
-        const proj = core.projectToScreen(rl.x, rl.y, rl.z);
-        newLabels.push({ ...proj, text: rl.text, color: rl.color });
-      }
-
-      setLabels(newLabels);
+      placeLabel(0, 0, 8, 0);
+      core.getDistanceRingLabels().forEach((l, i) => placeLabel(i + 1, l.x, l.y, l.z));
     };
 
     core.registerFrameCallback(updateLabels);
@@ -280,8 +269,12 @@ function ThreeScene({
             // expensive effects downstream (trajectory BufferGeometry
             // rebuild, playback RAF teardown/restart, allPoints cache
             // re-spread) four times per second.  See useTelemetryStore.
+            // Skipped when the epoch hasn't moved (paused / mission ended).
             if (isPlayback && playbackFrameCount.current % 15 === 0) {
-              useTelemetryStore.getState().setPlaybackState(interpolated);
+              const telemetry = useTelemetryStore.getState();
+              if (telemetry.state?.timestamp.getTime() !== interpolated.timestamp.getTime()) {
+                telemetry.setPlaybackState(interpolated);
+              }
             }
           }
         }
@@ -359,22 +352,16 @@ function ThreeScene({
 
       {/* CSS overlay labels projected from 3D */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden z-[5]">
-        {labels.map((label) =>
-          label.visible ? (
-            <span
-              key={label.text}
-              className="absolute text-[9px] font-mono uppercase tracking-wider px-1 rounded-sm bg-space-bg/40 whitespace-nowrap"
-              style={{
-                left: label.x,
-                top: label.y,
-                color: label.color,
-                transform: "translate(-50%, -100%)",
-              }}
-            >
-              {label.text}
-            </span>
-          ) : null,
-        )}
+        {SCENE_LABELS.map((label, i) => (
+          <span
+            key={label.text}
+            ref={(el) => { labelRefs.current[i] = el; }}
+            className="absolute left-0 top-0 invisible text-[9px] font-mono uppercase tracking-wider px-1 rounded-sm bg-space-bg/40 whitespace-nowrap"
+            style={{ color: label.color }}
+          >
+            {label.text}
+          </span>
+        ))}
       </div>
 
       {/* Zoom controls overlay */}

@@ -47,5 +47,5 @@ export function useHorizons(telemetry: TelemetryConfig | null) {
     ? telemetry.horizons.stepSizeMinutes * 60 * 1000
     : 60_000;
 
-  return usePolling(fetchFn, pollInterval, enabled);
+  return usePolling(`horizons:${telemetry?.horizons?.commandId}`, fetchFn, pollInterval, enabled);
 }

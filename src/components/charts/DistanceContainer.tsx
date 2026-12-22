@@ -7,7 +7,11 @@ import { DistanceChart } from "@/components/lazy";
 
 export function DistanceContainer() {
   const { activeTarget } = useTargetStore();
-  const { history, trajectory, trajectoryLoading } = useTelemetryStore();
+  // Individual selectors: `state` changes at ~4Hz during playback and must not
+  // re-render the chart, which plots the whole mission.
+  const history = useTelemetryStore((s) => s.history);
+  const trajectory = useTelemetryStore((s) => s.trajectory);
+  const trajectoryLoading = useTelemetryStore((s) => s.trajectoryLoading);
 
   const hasTrajectory = trajectory && (trajectory.past.length + trajectory.future.length) >= 2;
   const hasHistory = history.length >= 2;

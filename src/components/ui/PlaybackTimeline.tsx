@@ -96,7 +96,9 @@ export function PlaybackTimeline() {
     // playbackTime moves. This bypasses React's render cycle entirely.
     const unsub = usePlaybackStore.subscribe((state, prev) => {
       if (state.playbackTime !== prev.playbackTime) {
-        updateUI(state.playbackTime);
+        // Throttle only while playing: a scrub or the final frame is a single
+        // change and must always show.
+        updateUI(state.playbackTime, !state.isPlaying);
       }
     });
 

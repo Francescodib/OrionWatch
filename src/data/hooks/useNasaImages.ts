@@ -11,5 +11,5 @@ export function useNasaImages(query: string) {
     [query],
   );
 
-  return usePolling(fetchFn, 300_000, !!query);
+  return usePolling(`images:${query}`, fetchFn, 300_000, !!query);
 }

@@ -60,7 +60,7 @@ export class MoonObject {
    * Asynchronously load the Moon texture.  Gray fallback until loaded.
    */
   loadTexture(): void {
-    const url = `${import.meta.env.BASE_URL || "/"}textures/moon_2k.jpg`;
+    const url = `${import.meta.env.BASE_URL || "/"}textures/moon_1k.jpg`;
     const img = new Image();
     img.onload = () => {
       const texture = new THREE.Texture(img);

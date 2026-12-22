@@ -16,8 +16,8 @@ export async function fetchMoonTrajectory(
   if (cachedData) return cachedData;
 
   const base = import.meta.env.BASE_URL || "/";
-  const url = `${base}data/moon-trajectory.json?_=${Math.floor(Date.now() / 3600000)}`;
-  const resp = await fetch(url, { signal });
+  const url = `${base}data/moon-trajectory.json`;
+  const resp = await fetch(url, { signal, cache: "no-cache" });
   if (!resp.ok) return [];
   cachedData = (await resp.json()) as MoonRecord[];
   return cachedData;

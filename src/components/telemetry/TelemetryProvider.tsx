@@ -14,7 +14,7 @@ import type { SpacecraftState } from "@/data/targets/types";
  */
 export function TelemetryProvider() {
   const { activeTarget, fallbackToDemo } = useTargetStore();
-  const { setState, setError, setLoading, setTrajectory, setTrajectoryLoading, reset } = useTelemetryStore();
+  const { setState, setError, setLoading, setTrajectory, setTrajectoryLoading, reset } = useTelemetryStore.getState();
   const { showToast, setCorsStrategy } = useDashboardStore();
   const failCountRef = useRef(0);
   const intervalRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

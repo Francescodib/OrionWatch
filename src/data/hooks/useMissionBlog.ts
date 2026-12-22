@@ -11,5 +11,5 @@ export function useMissionBlog(rssUrl: string) {
     [rssUrl],
   );
 
-  return usePolling(fetchFn, 120_000, !!rssUrl);
+  return usePolling(`blog:${rssUrl}`, fetchFn, 120_000, !!rssUrl);
 }

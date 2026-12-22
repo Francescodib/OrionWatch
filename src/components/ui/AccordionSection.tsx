@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 interface AccordionSectionProps {
@@ -18,6 +18,10 @@ export function AccordionSection({
   children,
   badge,
 }: AccordionSectionProps) {
+  // Mount the body on first open: closed sections must not fetch or render.
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+
   const handleToggle = useCallback(() => onToggle(), [onToggle]);
 
   return (
@@ -49,7 +53,7 @@ export function AccordionSection({
         }`}
       >
         <div className="overflow-hidden">
-          <div className="px-3 pb-3">{children}</div>
+          {mounted && <div className="px-3 pb-3">{children}</div>}
         </div>
       </div>
     </div>
